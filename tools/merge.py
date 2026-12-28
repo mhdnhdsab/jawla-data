@@ -44,6 +44,11 @@ for x in new.get('news',[]):
     if x.get('k') not in('fair','course') or not str(x.get('t','')).strip() or (x['k']=='fair' and not D(x.get('d'))):bad.append(('news',x));continue
     k=key(x['t']);W[k]={'id':W.get(k,{}).get('id') or 'n'+hashlib.sha1(k.encode()).hexdigest()[:10],'k':x['k'],'t':x['t'].strip()[:120],'x':str(x.get('x') or '')[:300],'d':D(x.get('d')),'e':D(x.get('e')),'p':str(x.get('p') or '')[:120],'u':x['u'] if re.match(r'https?://',str(x.get('u') or '')) else ''}
 out['news']=[x for x in W.values() if (x['k']=='fair' and (x['e'] or x['d'])>=today) or (x['k']=='course' and (not x['d'] or x['d']>=today))]
+H={key(x['t']):x for x in old.get('chal',[])}
+for x in new.get('chal',[]):
+    if all(str(x.get(k) or '').strip() for k in('t','s')) and isinstance(x.get('a'),list) and len(x['a'])>=3:H.setdefault(key(x['t']),{'on':datetime.date.today().isoformat(),'t':x['t'][:120],'v':str(x.get('v') or 'وسط')[:12],'s':x['s'][:600],'h':[str(y)[:200] for y in x.get('h',[])][:3],'a':[str(y)[:300] for y in x['a']][:8]})
+    else:bad.append(('chal',x.get('t')))
+out['chal']=list(H.values())[-60:];out['ask']=list(dict.fromkeys(old.get('ask',[])+[str(x).strip()[:200] for x in new.get('ask',[]) if str(x).strip()]))[-60:]
 fa=[x for x in out['news'] if x['k']=='fair'];co=[x for x in out['news'] if x['k']=='course'][-25:];out['news']=fa+co
 t=F+'.tmp';json.dump(out,open(t,'w',encoding='utf-8'),ensure_ascii=False,indent=0);json.load(open(t,encoding='utf-8'));os.replace(t,F)
-print(f'new companies {n}, new cards {m}, total {len(out["companies"])}/{len(out["cards"])}, closed {len(out["closed"])}, fairs {len(fa)}, courses {len(co)}, {os.path.getsize(F)//1024} KB');[print('dropped',b) for b in bad]
+print(f'new companies {n}, new cards {m}, total {len(out["companies"])}/{len(out["cards"])}, closed {len(out["closed"])}, fairs {len(fa)}, courses {len(co)}, challenges {len(out["chal"])}, questions {len(out["ask"])}, {os.path.getsize(F)//1024} KB');[print('dropped',b) for b in bad]
