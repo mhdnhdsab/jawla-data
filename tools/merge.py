@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """python3 tools/merge.py new.json : checks today's file, merges it into update.json and prunes old entries."""
-import json,re,sys,datetime,os
+import hashlib,json,re,sys,datetime,os
 R=os.path.dirname(os.path.dirname(os.path.abspath(__file__)));F=os.path.join(R,'update.json')
 now=datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=3)));today=now.strftime('%Y-%m-%d')
 key=lambda s:re.sub(r'[^a-z0-9\u0621-\u064a]','',str(s).lower())
@@ -38,5 +38,12 @@ for c in new.get('cards',[]):
 cut=(now-datetime.timedelta(days=60)).strftime('%Y-%m-%d')
 cl={(c['id'],c['k']):c for c in old.get('closed',[])+[x for x in new.get('closed',[]) if isinstance(x,dict) and x.get('id') and x.get('k')]}
 out={'jawla':'update','on':now.isoformat(timespec='seconds'),'app':old.get('app',23),'companies':[c for c in M.values() if c['on']>=cut][-1500:],'cards':list(T.values())[-400:],'closed':[{'id':c['id'],'k':c['k']} for c in cl.values()][-400:]}
+D=lambda v:v if re.fullmatch(r'\d{4}-\d\d-\d\d',str(v or '')) else ''
+W={key(x['t']):x for x in old.get('news',[])};w0=len(W)
+for x in new.get('news',[]):
+    if x.get('k') not in('fair','course') or not str(x.get('t','')).strip() or (x['k']=='fair' and not D(x.get('d'))):bad.append(('news',x));continue
+    k=key(x['t']);W[k]={'id':W.get(k,{}).get('id') or 'n'+hashlib.sha1(k.encode()).hexdigest()[:10],'k':x['k'],'t':x['t'].strip()[:120],'x':str(x.get('x') or '')[:300],'d':D(x.get('d')),'e':D(x.get('e')),'p':str(x.get('p') or '')[:120],'u':x['u'] if re.match(r'https?://',str(x.get('u') or '')) else ''}
+out['news']=[x for x in W.values() if (x['k']=='fair' and (x['e'] or x['d'])>=today) or (x['k']=='course' and (not x['d'] or x['d']>=today))]
+fa=[x for x in out['news'] if x['k']=='fair'];co=[x for x in out['news'] if x['k']=='course'][-25:];out['news']=fa+co
 t=F+'.tmp';json.dump(out,open(t,'w',encoding='utf-8'),ensure_ascii=False,indent=0);json.load(open(t,encoding='utf-8'));os.replace(t,F)
-print(f'new companies {n}, new cards {m}, total {len(out["companies"])}/{len(out["cards"])}, closed {len(out["closed"])}, {os.path.getsize(F)//1024} KB');[print('dropped',b) for b in bad]
+print(f'new companies {n}, new cards {m}, total {len(out["companies"])}/{len(out["cards"])}, closed {len(out["closed"])}, fairs {len(fa)}, courses {len(co)}, {os.path.getsize(F)//1024} KB');[print('dropped',b) for b in bad]
