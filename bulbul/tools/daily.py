@@ -5,7 +5,7 @@ E,F=sys.argv[1],sys.argv[2];ROOT=os.path.dirname(os.path.dirname(os.path.abspath
 known=set(open(ROOT+'/tools/known.txt').read().split());J=ROOT+'/daily.json'
 old=json.load(open(J,encoding='utf-8')) if os.path.exists(J) else {'days':[]}
 clean=lambda w:re.sub(r"[^a-z0-9'-]",'',w.lower().replace('’',"'")).strip("'-")
-AR=re.compile('[\u0600-\u06ff]');bad=[];new=json.load(open(F,encoding='utf-8'))['days']
+AR=re.compile('[\u0600-\u06ff]');bad=[];src=json.load(open(F,encoding='utf-8'));new=src.get('days',[]);pods=src.get('pods',[])
 have={d['on'] for d in old['days']};titles={d['en'].lower() for d in old['days']}
 for d in new:
     n=d.get('on','?');say=lambda m:bad.append(f'{n}: {m}')
@@ -27,8 +27,23 @@ for d in new:
     if not r['n'][0]<=k<=r['n'][1]:say(f"model text has {k} words, wanted {r['n']}")
     for x in r['ks']:
         if x.lower() not in r['m'].lower():say('phrase not in model text: '+x)
+for p in pods:
+    n='pod '+p.get('on','?');say=lambda m:bad.append(f'{n}: {m}')
+    try:datetime.date.fromisoformat(p['on'])
+    except ValueError:say('bad date')
+    if p['on'] in {x['on'] for x in old.get('pods',[])}:say('date already used')
+    if p['en'].lower() in {x['en'].lower() for x in old.get('pods',[])}:say('title already used')
+    if not AR.search(p['t']) or not AR.search(p['d']):say('t and d are Arabic')
+    if not 16<=len(p['L'])<=30:say('episode needs 16-30 lines')
+    for l in p['L']:
+        if l['w'] not in ('H','M'):say('speaker is H or M')
+        if AR.search(l['en']) or not AR.search(l['ar']):say('languages mixed: '+l['en'][:40])
+        if not 2<=len(l['en'].split())<=36:say('line length: '+l['en'][:40])
+        if re.search(r'\d',l['en']):say('write numbers in words: '+l['en'][:40])
+    miss=sorted({clean(w) for l in p['L'] for w in l['en'].split()}-{''}-known-set(p.get('g',{})))
+    if miss:say('no Arabic meaning in "g" for: '+', '.join(miss))
 if bad:print('\n'.join(bad));sys.exit(1)
-print('text ok:',len(new),'days')
+print('text ok:',len(new),'days',len(pods),'podcast')
 if '--check' in sys.argv:sys.exit()
 import numpy as np,torch,warnings;torch.set_num_threads(int(os.environ.get('THREADS','4')));warnings.filterwarnings('ignore')
 if not hasattr(torch.jit,'script'):torch.jit.script=lambda f=None,*a,**k:f if f is not None else (lambda g:g)
@@ -57,10 +72,15 @@ for d in new:
     for i,s in enumerate(d['S']):
         s['a']=f"{d['on']}-{i}-{hashlib.sha1((v+s['en']).encode()).hexdigest()[:6]}.ogg";s['m']=speak(s['en'],v,ROOT+'/a/'+s['a'])
     print(d['on'],d['en'],v,round(sum(s['m'][0] for s in d['S'])/100),'s',flush=True)
+for p in pods:
+    for i,l in enumerate(p['L']):
+        v={'H':'af_bella','M':'am_michael'}[l['w']];l['a']=f"p{p['on']}-{i}-{hashlib.sha1((v+l['en']).encode()).hexdigest()[:6]}.ogg";l['m']=speak(l['en'],v,ROOT+'/a/'+l['a'])
+    print('podcast',p['on'],p['en'],round(sum(l['m'][0] for l in p['L'])/100),'s',flush=True)
+pods=sorted(old.get('pods',[])+pods,key=lambda p:p['on'])[-3:]
 days=sorted(old['days']+new,key=lambda d:d['on'])
 lim=(datetime.date.today()-datetime.timedelta(days=5)).isoformat();days=[d for d in days if d['on']>=lim][-14:]
-json.dump({'days':days},open(J,'w',encoding='utf-8'),ensure_ascii=False,separators=(',',':'))
-use={s['a'] for d in days for s in d['S']}
+json.dump({'days':days,'pods':pods},open(J,'w',encoding='utf-8'),ensure_ascii=False,separators=(',',':'))
+use={s['a'] for d in days for s in d['S']}|{l['a'] for p in pods for l in p['L']}
 for f in os.listdir(ROOT+'/a'):
     if f.endswith('.ogg') and f not in use:os.remove(ROOT+'/a/'+f)
 print('days in file:',days[0]['on'],'to',days[-1]['on'])
